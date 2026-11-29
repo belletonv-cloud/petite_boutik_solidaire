@@ -1,13 +1,18 @@
 <template>
   <section class="about">
-    <h2>{{ titre }}</h2>
-    <p>{{ texte }}</p>
+    <div class="about-grid">
+      <div class="about-texte">
+        <h2>{{ titre }}</h2>
+        <div class="about-corps" v-html="texteRiche(texte)"></div>
+      </div>
+    </div>
   </section>
 </template>
 
 <script setup>
 import { computed } from 'vue'
 import { useTextes } from '../composables/useTextes.js'
+import { texteRiche } from '../texteRiche.js'
 
 const textes = useTextes()
 const titre = computed(() => textes.value.about_titre || 'À propos')
@@ -15,27 +20,9 @@ const texte = computed(() => textes.value.about_texte || "La P'tite Boutik Solid
 </script>
 
 <style scoped>
-.about {
-  margin-bottom: 25px;
-  padding: 25px;
-  background: var(--secondary-cream);
-  border-radius: 12px;
-  border-left: 5px solid var(--primary-teal);
-}
-
-.about h2 {
-  color: var(--primary-teal);
-  margin-bottom: 12px;
-}
-
-.about p {
+.about-corps {
+  font-size: 1.15rem;
   line-height: 1.7;
-  font-size: 1.05em;
-  color: var(--text-dark);
-}
-
-.about strong {
-  color: var(--primary-coral);
-  font-weight: 600;
+  color: var(--muted);
 }
 </style>

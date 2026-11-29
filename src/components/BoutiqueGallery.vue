@@ -1,7 +1,6 @@
 <template>
-  <div class="carousel-container" data-test="boutique-carousel">
-    <h2>Découvrez notre boutique</h2>
-    <p class="subtitle">Un lieu chaleureux pour toute la famille</p>
+  <!-- Photos de la boutique, sans titre ni fond : posées à côté de « À propos » -->
+  <div class="carousel-container" data-test="boutique-carousel" role="region" aria-label="Photos de la boutique">
     <swiper
       :modules="modules"
       :slides-per-view="1"
@@ -15,12 +14,12 @@
     >
     <swiper-slide v-for="(img, idx) in slides" :key="img.id || idx">
         <img
-          :src="img.src"
+          :src="chemin(img.src)"
           loading="lazy"
           :alt="img.alt"
           class="slide-image"
           data-test="slide-image"
-          @error="($event.target).src = img.fallback || '/placeholder.jpg'"
+          @error="imageDeSecours($event, img.fallback)"
         />
       </swiper-slide>
     </swiper>
@@ -36,6 +35,8 @@
 </template>
 
 <script setup>
+import { chemin, imageDeSecours } from '../chemin.js'
+import { isBoutique } from '../composables/photoGallery.js'
 import { ref, computed, watch, nextTick, onUnmounted } from 'vue'
 import { Swiper, SwiperSlide } from 'swiper/vue'
 import { Autoplay, Pagination, Navigation } from 'swiper/modules'
@@ -57,8 +58,6 @@ function galleryCardUrl(url) {
   return url.replace('/upload/', '/upload/w_600,c_limit,f_auto,q_auto/')
 }
 
-const isBoutique = (p) =>
-  p.gallery === 'boutique' || (p.gallery === 'gallery' && p.removeBg === false)
 
 const images = computed(() =>
   dynamicPhotos.value
@@ -67,12 +66,12 @@ const images = computed(() =>
       id: p.id,
       src: galleryCardUrl(p.url),
       alt: p.alt || '',
-      fallback: p.fallback || '/placeholder.jpg'
+      fallback: p.fallback || chemin('/placeholder.jpg')
     }))
 )
 
 // Slides: use images; if empty, return a single placeholder slide to keep layout stable.
-const slides = computed(() => images.value && images.value.length ? images.value : [{ id: '__placeholder', src: '/placeholder.jpg', alt: 'Aucune photo', fallback: '/placeholder.jpg' }])
+const slides = computed(() => images.value && images.value.length ? images.value : [{ id: '__placeholder', src: chemin('/placeholder.jpg'), alt: 'Aucune photo', fallback: chemin('/placeholder.jpg') }])
 
 // debug toggles removed (migration applied)
 
@@ -148,31 +147,7 @@ onUnmounted(() => {
 
 <style scoped>
 .carousel-container {
-  background: linear-gradient(135deg, #FFF9F0 0%, #F5E6D3 100%);
-  padding: 25px;
-  border-radius: 12px;
-  margin: 20px 0;
-  border: 2px solid var(--secondary-beige);
-}
-
-@media (max-width: 600px) {
-  .carousel-container {
-    padding: 15px;
-    margin: 12px 0;
-  }
-}
-
-.carousel-container h2 {
-  color: var(--primary-teal);
-  margin-bottom: 8px;
-  text-align: center;
-}
-
-.subtitle {
-  text-align: center;
-  color: var(--text-gray);
-  margin-bottom: 20px;
-  font-size: 0.95em;
+  margin: 0;
 }
 
 .my-swiper {
@@ -211,8 +186,8 @@ onUnmounted(() => {
   width: 100%;
   height: calc(var(--vh, 1vh) * 60);
   max-height: 500px;
-  object-fit: contain;
-  border-radius: 8px;
+  object-fit: cover; /* photo pleine, sans bandes de couleur autour */
+  border-radius: 16px;
   will-change: transform, opacity;
   backface-visibility: hidden;
 }
