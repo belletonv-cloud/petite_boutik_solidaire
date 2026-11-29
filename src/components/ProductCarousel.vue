@@ -3,7 +3,7 @@
     <h2>Galerie photos</h2>
     <p class="subtitle">Cliquez sur une photo pour la voir en grand</p>
     
-    <div class="gallery-filter">
+    <div class="gallery-filter" v-if="articlesVisibles">
       <button
         @click="filter = 'boutique'"
         :class="{ active: filter === 'boutique' }"
@@ -42,7 +42,7 @@
     >
       <swiper-slide v-for="(img, idx) in images" :key="idx">
         <div class="slide-frame" @click="openModal(idx)">
-          <img :src="img.src" :alt="img.alt" class="slide-image" :fetchpriority="idx === 0 ? 'high' : 'auto'" loading="lazy" decoding="async" width="600" height="500" @error="($event.target).src = '/placeholder.jpg'" />
+          <img :src="img.src" :alt="img.alt" class="slide-image" :fetchpriority="idx === 0 ? 'high' : 'auto'" :loading="idx === 0 ? 'eager' : 'lazy'" decoding="async" width="600" height="500" @error="imageDeSecours($event)" />
         </div>
       </swiper-slide>
     </swiper>
@@ -130,6 +130,8 @@
 </template>
 
 <script setup>
+import { chemin, imageDeSecours } from '../chemin.js'
+import { isArticles, isBoutique } from '../composables/photoGallery.js'
 import { ref, computed, onMounted, onUnmounted, watchEffect, watch } from 'vue'
 import { Swiper, SwiperSlide } from 'swiper/vue'
 import { Autoplay, Pagination, Navigation } from 'swiper/modules'
@@ -141,6 +143,7 @@ import logoUrl from '@/assets/logo.jpg'
 import Modal from './Modal.vue'
 import { nextTick } from 'vue'
 import { usePhotos } from '../composables/usePhotos.js'
+import { useTextes } from '../composables/useTextes.js'
 
 const modules = [Autoplay, Pagination, Navigation]
 const dynamicPhotos = usePhotos()
@@ -154,6 +157,10 @@ onUnmounted(() => {
 })
 
 const filter = ref('boutique') // 'boutique' | 'articles'
+// Photos d'articles (vêtements seuls) : masquées par défaut (case dans l'admin), rien n'est supprimé.
+const textes = useTextes()
+const articlesVisibles = computed(() => textes.value.galerie_articles === true)
+watch(articlesVisibles, (oui) => { if (!oui) filter.value = 'boutique' }, { immediate: true })
 
 // Vignette = version affichée (détourée pour les articles) ; vue en grand =
 // photo d'origine si elle existe (le détourage peut être imparfait, on montre
@@ -162,16 +169,11 @@ const toImg = (p) => ({ fullSrc: p.originalUrl || p.url, src: p.url, thumb: p.ur
 
 // Onglet Boutique : toutes les photos boutique actives (avec ou sans fond retiré)
 // Onglet Articles : uniquement les photos articles avec fond retiré (détourage)
-const isArticles = (p) =>
-  p.gallery === 'articles' || (p.gallery === 'gallery' && p.removeBg === true)
-
-const isBoutique = (p) =>
-  p.gallery === 'boutique' || (p.gallery === 'gallery' && p.removeBg === false)
 
 const baseImages = computed(() =>
   dynamicPhotos.value
     .filter(p => p.active && (
-      filter.value === 'articles'
+      filter.value === 'articles' && articlesVisibles.value
         ? (p.removeBg && isArticles(p))
         : isBoutique(p)
     ))
@@ -180,7 +182,7 @@ const baseImages = computed(() =>
 
 // Grille "Voir toutes" : toutes les photos actives (avec ou sans fond)
 const gridAllImages = computed(() =>
-  dynamicPhotos.value.filter(p => p.active).map(toImg)
+  dynamicPhotos.value.filter(p => p.active && (articlesVisibles.value || !isArticles(p))).map(toImg)
 )
 
 const filterQuery = ref('')
@@ -523,7 +525,7 @@ const lastPointer = ref(null)
 const logo = logoUrl
 
 function preloadImage(src) {
-  if (!src || src === '/placeholder.jpg') return
+  if (!src || src === chemin('/placeholder.jpg')) return
   const img = new Image()
   img.src = src
 }
@@ -531,24 +533,24 @@ function preloadImage(src) {
 function preloadAdjacent(idx, list) {
   if (!list || !list.length) return
   const n = list.length
-  for (const offset of [1, 2, -1, -2]) {
+  for (const offset of [1, -1]) {
     const i = (idx + offset + n) % n
     if (list[i]?.fullSrc) preloadImage(list[i].fullSrc)
   }
 }
 
-// preload first N images when photos load
+// Préchargement au chargement de la page : seulement les deux premières photos du diaporama, telles
+// qu'affichées, et une seule fois. Les photos d'origine (vue en grand) ne sont demandées qu'à l'ouverture
+// de la vue en grand : chaque photo est servie par le Worker de la boutique, et chaque demande compte
+// dans le quota Cloudflare du compte (100 000 par jour, partagé avec les autres sites).
+let dejaPrecharge = false
 watch(dynamicPhotos, (photos) => {
-  if (photos.length > 0) {
-    // small delay to not block rendering
-    setTimeout(() => {
-      const imgs = images.value || []
-      for (let i = 0; i < Math.min(imgs.length, 4); i++) {
-        preloadImage(imgs[i]?.src)
-        if (imgs[i]?.fullSrc) preloadImage(imgs[i].fullSrc)
-      }
-    }, 200)
-  }
+  if (dejaPrecharge || !photos.length) return
+  dejaPrecharge = true
+  setTimeout(() => {
+    const imgs = images.value || []
+    for (let i = 0; i < Math.min(imgs.length, 2); i++) preloadImage(imgs[i]?.src)
+  }, 200)
 })
 
 const onSwiper = (swiper) => {
@@ -651,52 +653,27 @@ const onSlideChange = (e) => {
   const s = e && e.realIndex !== undefined ? e : swiperInstance.value
   if (!s) return
   currentIndex.value = typeof s.realIndex !== 'undefined' ? s.realIndex : (typeof s.activeIndex !== 'undefined' ? s.activeIndex : 0)
-  // preload full resolution of current and next slides for modal
+  // Seulement la photo suivante, telle qu'affichée dans le diaporama. Avant, chaque changement de photo
+  // (toutes les 3,5 s) préchargeait aussi les photos d'origine de trois diapositives : laisser la galerie
+  // ouverte téléchargeait tous les originaux en pleine résolution, une demande au Worker chacun.
   const imgs = images.value
-  if (imgs && imgs.length) {
-    const idx = currentIndex.value
-    for (const offset of [0, 1, -1]) {
-      const i = (idx + offset + imgs.length) % imgs.length
-      if (imgs[i]?.fullSrc) preloadImage(imgs[i].fullSrc)
-    }
-  }
+  if (imgs && imgs.length > 1) preloadImage(imgs[(currentIndex.value + 1) % imgs.length]?.src)
 }
 
 </script>
 
 <style scoped>
-.gallery-container {
-  background: linear-gradient(135deg, #FFF9F0 0%, #F5E6D3 100%);
-  padding: 25px;
-  border-radius: 12px;
-  margin: 20px 0;
-  border: 2px solid var(--secondary-beige);
-}
-
-@media (max-width: 600px) {
-  .gallery-container {
-    padding: 15px;
-    margin: 12px 0;
-  }
-}
-
-.gallery-container h2 {
-  color: var(--primary-teal);
-  margin-bottom: 8px;
-  text-align: center;
-}
+.gallery-container h2 { margin-bottom: 6px; }
 
 .subtitle {
-  text-align: center;
-  color: var(--text-gray);
+  color: var(--muted);
   margin-bottom: 20px;
-  font-size: 0.9em;
-  font-style: italic;
+  font-size: 1rem;
 }
 
 .my-swiper {
   width: 100%;
-  max-width: var(--site-max-width, 800px);
+  max-width: 900px;
   margin: 0 auto;
   padding-bottom: 40px;
 }
