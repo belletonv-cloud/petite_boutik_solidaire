@@ -21,6 +21,11 @@
         <div class="login-logo">🚫</div>
         <h1>Accès refusé</h1>
         <p>{{ user.email }} n'est pas autorisé à accéder à cette interface.</p>
+        <!-- Demande d'accès : e-mail à l'Association (même adresse que le formulaire de contact) -->
+        <button v-if="!demande.envoyee" class="btn-demande" @click="demanderAcces" :disabled="demande.enCours">
+          ✉️ {{ demande.enCours ? 'Envoi…' : "Demander l'accès" }}
+        </button>
+        <p v-if="demande.message" class="demande-msg" :class="{ ok: demande.envoyee }" role="status">{{ demande.message }}</p>
         <button class="btn-google" @click="switchAccount" :disabled="loading">
           <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="Google" />
           🔄 {{ loading ? 'Connexion...' : 'Se connecter avec un autre compte' }}
@@ -35,7 +40,7 @@
       <header class="admin-header">
         <h1>🛍️ Admin — La P'tite Boutik</h1>
         <div class="admin-header-right">
-          <a href="https://petite-boutik-solidaire.pages.dev" target="_blank" rel="noopener" class="btn-preview-site">🌐 Voir le site</a>
+          <a href="https://petite-boutik-solidaire.pages.dev/boutik/" target="_blank" rel="noopener" class="btn-preview-site">🌐 Voir le site</a>
           <button class="btn-preview-toggle" @click="showPreview = !showPreview" :title="showPreview ? 'Fermer l\'aperçu' : 'Ouvrir l\'aperçu'">
             {{ showPreview ? '✕ Fermer aperçu' : '👁 Aperçu' }}
           </button>
@@ -61,7 +66,7 @@
       </div>
 
       <nav class="admin-nav">
-        <button :class="{ active: tab === 'fermetures' }" @click="tab = 'fermetures'">📅 Fermetures</button>
+        <button :class="{ active: tab === 'fermetures' }" @click="tab = 'fermetures'">📅 Calendrier</button>
         <button :class="{ active: tab === 'actualites' }" @click="tab = 'actualites'">📢 Actualités</button>
         <button :class="{ active: tab === 'galeries' }" @click="tab = 'galeries'">🖼️ Galeries</button>
         <button :class="{ active: tab === 'site' }" @click="tab = 'site'">🌐 Site</button>
@@ -70,50 +75,41 @@
 
       <main class="admin-main">
 
-        <!-- FERMETURES EXCEPTIONNELLES -->
+        <!-- CALENDRIER : fermetures et ouvertures exceptionnelles -->
         <section v-if="tab === 'fermetures'">
-          <h2>Fermetures exceptionnelles</h2>
-          <p class="section-desc">Ces dates apparaîtront barrées dans le calendrier du site.</p>
+          <h2>Calendrier d'ouverture</h2>
+          <p class="section-desc">Cliquez sur un jour pour le fermer exceptionnellement, le rouvrir, ou ouvrir la boutique un jour inhabituel. Le site est mis à jour immédiatement. Les jours habituels se règlent dans Site → Calendrier / horaires.</p>
 
-          <div class="form-row">
-            <input type="date" v-model="newClosure.date" class="input-date" />
-            <input type="text" v-model="newClosure.label" placeholder="Motif (ex: Jour férié)" class="input-text" />
-            <button class="btn-add" @click="addClosure" :disabled="!newClosure.date">Ajouter</button>
-          </div>
+          <AdminCalendar :regles="horairesRegles" :closures="closures" :extras="extras" />
 
-          <div class="list">
-            <div class="list-item" v-for="c in closures" :key="c.id">
-              <span class="item-date">{{ formatDate(c.date) }}</span>
-              <span v-if="editingClosure !== c.id" class="item-label" @click="startEditClosure(c)" title="Cliquer pour modifier le motif">{{ c.label || 'Fermeture exceptionnelle' }} ✏️</span>
-              <span v-else class="item-label-edit">
-                <input type="text" v-model="editingClosureLabel" class="input-text" @keyup.enter="saveClosureLabel(c)" @keyup.escape="editingClosure = null" />
-                <button class="btn-add" style="padding:5px 10px;font-size:0.85em" @click="saveClosureLabel(c)">✓</button>
-                <button class="btn-delete" @click="editingClosure = null">✕</button>
-              </span>
-              <button v-if="editingClosure !== c.id" class="btn-delete" @click="deleteClosure(c.id)">✕</button>
-            </div>
-            <p class="empty" v-if="closures.length === 0">Aucune fermeture exceptionnelle.</p>
-          </div>
+          <details class="dates-details">
+            <summary>Voir toutes les dates exceptionnelles à venir ({{ closuresUpcoming.length + extrasUpcoming.length }})</summary>
 
-          <!-- Aperçu calendrier -->
-          <div class="preview-block">
-            <h3>Aperçu — cliquez sur une date pour fermer la boutique ce jour-là</h3>
-            <div class="preview-calendar">
-              <div
-                v-for="date in previewDates"
-                :key="date.iso"
-                class="preview-date"
-                :class="[date.weekday, { closed: date.closed, 'preview-clickable': !date.closed }]"
-                @click="onPreviewDateClick(date)"
-                :title="date.closed ? 'Cliquer pour annuler la fermeture' : 'Cliquer pour marquer fermé'"
-              >
-                <span class="preview-day">{{ date.day }}</span>
-                <span class="preview-label">{{ date.label }}</span>
-                <span class="preview-closed-tag" v-if="date.closed">{{ date.closureLabel }} — cliquer pour annuler</span>
-                <span class="preview-add-tag" v-else>+ Ajouter fermeture</span>
+            <h3>Fermetures exceptionnelles</h3>
+            <div class="list">
+              <div class="list-item" v-for="c in closuresUpcoming" :key="c.id">
+                <span class="item-date">{{ formatDate(c.date) }}</span>
+                <span v-if="editingClosure !== c.id" class="item-label" @click="startEditClosure(c)" title="Cliquer pour modifier le motif">{{ c.label || 'Fermeture exceptionnelle' }} ✏️</span>
+                <span v-else class="item-label-edit">
+                  <input type="text" v-model="editingClosureLabel" class="input-text" @keyup.enter="saveClosureLabel(c)" @keyup.escape="editingClosure = null" />
+                  <button class="btn-add" style="padding:5px 10px;font-size:0.85em" @click="saveClosureLabel(c)">✓</button>
+                  <button class="btn-delete" @click="editingClosure = null">✕</button>
+                </span>
+                <button v-if="editingClosure !== c.id" class="btn-delete" @click="deleteClosure(c.id)" title="Rouvrir ce jour">✕</button>
               </div>
+              <p class="empty" v-if="closuresUpcoming.length === 0">Aucune fermeture exceptionnelle à venir.</p>
             </div>
-          </div>
+
+            <h3>Ouvertures exceptionnelles</h3>
+            <div class="list">
+              <div class="list-item" v-for="e in extrasUpcoming" :key="e.id">
+                <span class="item-date">{{ formatDate(e.date) }}</span>
+                <span class="item-label">✨ Ouverture exceptionnelle<template v-if="extraMotif(e.label)"> · {{ extraMotif(e.label) }}</template><template v-if="e.horaires"> · {{ e.horaires }}</template></span>
+                <button class="btn-delete" @click="deleteExtra(e.id)" title="Supprimer">✕</button>
+              </div>
+              <p class="empty" v-if="extrasUpcoming.length === 0">Aucune ouverture exceptionnelle à venir.</p>
+            </div>
+          </details>
         </section>
 
         <!-- ACTUALITÉS -->
@@ -136,12 +132,21 @@
               <input type="checkbox" v-model="actu.visible" />
               Afficher sur le site
             </label>
+            <h3 style="margin-top:18px">Bandeau défilant (sous le menu)</h3>
             <label class="checkbox-label">
-              <input type="checkbox" :checked="actu.defilant !== false" @change="actu.defilant = $event.target.checked" />
-              Faire défiler le message en haut du site (bandeau animé)
+              <input type="checkbox" :checked="actu.bandeau !== false" @change="actu.bandeau = $event.target.checked" />
+              Afficher le bandeau défilant en haut du site (prochaine ouverture)
             </label>
-            <button class="btn-save" @click="saveActu">💾 Enregistrer</button>
-            <span class="saved-msg" v-if="actuSaved">✓ Enregistré</span>
+            <label class="checkbox-label">
+              <input type="checkbox" :checked="actu.defilant !== false" :disabled="actu.bandeau === false" @change="actu.defilant = $event.target.checked" />
+              Y ajouter ce message d'actualité
+            </label>
+<span class="autosave-msg" :class="actuStatus">
+              <template v-if="actuStatus === 'pending' || actuStatus === 'saving'">Enregistrement…</template>
+              <template v-else-if="actuStatus === 'saved'">✓ Enregistré, le site est à jour</template>
+              <template v-else-if="actuStatus === 'error'">⚠️ Échec de l'enregistrement. <button class="btn-save" @click="actuAutoSave.flush()">Réessayer</button></template>
+              <template v-else>Les modifications sont enregistrées automatiquement.</template>
+            </span>
           </div>
         </section>
 
@@ -154,21 +159,23 @@
           <div class="upload-block">
             <h3>➕ Ajouter une photo</h3>
             <div class="form-block" style="margin-top:14px;">
-              <label>Type de galerie</label>
-              <div class="gallery-type-select">
-                <label class="radio-label" :class="{ active: upload.gallery === 'boutique' }">
-                  <input type="radio" v-model="upload.gallery" value="boutique" />
-                  🏬 Boutique
-                </label>
-                <label class="radio-label" :class="{ active: upload.gallery === 'articles' }">
-                  <input type="radio" v-model="upload.gallery" value="articles" />
-                  👕 Articles
-                </label>
+              <label>1. Où vont ces photos ?</label>
+              <div class="gallery-choice">
+                <button type="button" :class="['gallery-choice-card', { active: upload.gallery === 'boutique' }]" @click="upload.gallery = 'boutique'">
+                  <span class="gc-icon">🏬</span>
+                  <strong>Boutique</strong>
+                  <span>Le magasin : vitrine, rayons, équipe, événements.</span>
+                </button>
+                <button type="button" :class="['gallery-choice-card', { active: upload.gallery === 'articles' }]" @click="upload.gallery = 'articles'">
+                  <span class="gc-icon">👕</span>
+                  <strong>Articles</strong>
+                  <span>Un vêtement ou un objet en vente. Le fond est retiré automatiquement.</span>
+                </button>
               </div>
               <div v-if="bgModelLoading" class="bg-model-info">
                 <span class="bg-model-loading">⏳ Chargement modèle de détourage...</span>
               </div>
-              <label>Photo</label>
+              <label>2. Choisissez les photos</label>
               <div
                 class="drop-zone"
                 :class="{ 'drag-over': isDragging }"
@@ -198,8 +205,8 @@
                   </div>
                 </div>
               <div class="upload-actions" v-if="upload.files.length">
-                <button class="btn-save" @click="uploadPhoto" :disabled="upload.uploading">
-                  {{ upload.uploading ? '⏳ Envoi en cours...' : '⬆️ Envoyer les photos (' + upload.files.length + ')' }}
+                <button class="btn-save" @click="uploadPhoto" :disabled="upload.uploading || !upload.gallery">
+                  {{ upload.uploading ? '⏳ Envoi en cours...' : !upload.gallery ? 'Choisissez d\'abord Boutique ou Articles' : '⬆️ Envoyer ' + upload.files.length + ' photo(s) dans ' + (upload.gallery === 'articles' ? 'Articles' : 'Boutique') }}
                 </button>
                 <button class="btn-cancel" @click="cancelUpload" :disabled="upload.uploading">✕ Annuler</button>
               </div>
@@ -220,9 +227,14 @@
             </div>
             <div class="gallery-tab-filter">
               <button :class="['gtab', adminGalleryFilter === 'all' ? 'active' : '']" @click="adminGalleryFilter = 'all'">Toutes</button>
-              <button :class="['gtab', adminGalleryFilter === 'boutique' ? 'active' : '']" @click="adminGalleryFilter = 'boutique'">🏬 Boutique</button>
-              <button :class="['gtab', adminGalleryFilter === 'articles' ? 'active' : '']" @click="adminGalleryFilter = 'articles'">👕 Articles</button>
+              <button :class="['gtab', adminGalleryFilter === 'boutique' ? 'active' : '']" @click="adminGalleryFilter = 'boutique'">🏬 Boutique ({{ galleryCounts.boutique }})</button>
+              <button :class="['gtab', adminGalleryFilter === 'articles' ? 'active' : '']" @click="adminGalleryFilter = 'articles'">👕 Articles ({{ galleryCounts.articles }})</button>
             </div>
+          </div>
+
+          <div class="gallery-warning" v-if="suspectBoutique.length">
+            <span>⚠️ <strong>{{ suspectBoutique.length }} photo(s) détourée(s)</strong> sont rangées dans Boutique. Ce sont probablement des articles.</span>
+            <button class="btn-save" @click="moveSuspectsToArticles">Les déplacer dans Articles</button>
           </div>
 
           <!-- Grille unifiée -->
@@ -237,7 +249,8 @@
             >
               <img :src="photo._srcThumb || photo._src" :alt="photo._displayAlt" loading="lazy" width="320" height="240" />
               <div class="thumb-badges">
-                <span class="badge badge-gallery">{{ photo._raw.gallery === 'articles' ? '👕' : '🏬' }}</span>
+                <span class="badge badge-gallery" v-if="photo._gallery">{{ photo._gallery === 'articles' ? '👕 Articles' : '🏬 Boutique' }}</span>
+                <span class="badge badge-hidden" v-else>⚠️ non affichée</span>
                 <span v-if="photo._raw.removeBg" class="badge badge-nobg">sans fond</span>
                 <span v-if="!photo._active" class="badge badge-hidden">masquée</span>
               </div>
@@ -245,6 +258,14 @@
           </div>
           <p class="empty" v-else>{{ dynamicPhotos.length ? 'Aucun résultat.' : 'Aucune photo pour l\'instant.' }}</p>
 
+
+          <!-- Photos envoyées avant l'allègement automatique : les réduire une fois pour toutes -->
+          <div class="upload-block" style="margin-top:24px">
+            <h3>🪶 Alléger les photos déjà en ligne</h3>
+            <p class="section-desc">Les nouvelles photos sont réduites automatiquement avant l'envoi (2000 px au plus). Ce bouton fait de même pour les photos déjà en ligne, une seule fois : la galerie se charge bien plus vite, surtout sur téléphone. Les photos déjà légères ne sont pas touchées.</p>
+            <button class="btn-save" :disabled="allegement.enCours" @click="allegerPhotosExistantes">{{ allegement.enCours ? 'Allègement en cours…' : 'Alléger les photos' }}</button>
+            <p v-if="allegement.message" class="section-desc" role="status" style="margin-top:8px">{{ allegement.message }}</p>
+          </div>
 
           <!-- Zone de danger : suppression massive -->
           <div class="danger-zone">
@@ -309,12 +330,13 @@
                     v-for="p in gradientPresets"
                     :key="p.name"
                     class="preset-swatch"
-                    :style="{ background: `linear-gradient(${textesValues.hero_gradient_angle || 135}deg, ${p.start} 0%, ${p.end} 100%)` }"
+                    :class="{ active: heroBackground(textesValues) === presetCss(p) }"
+                    :style="{ background: presetCss(p) }"
                     :title="p.name"
                     @click="applyGradientPreset(p)"
                   ></button>
                 </div>
-                <div class="gradient-preview" :style="{ background: `linear-gradient(${textesValues.hero_gradient_angle || 135}deg, ${textesValues.hero_gradient_start || '#1BA9A8'} 0%, ${textesValues.hero_gradient_end || '#E95E5E'} 100%)` }">
+                <div class="gradient-preview" :style="{ background: heroBackground(textesValues) }">
                   <span>Aperçu du dégradé</span>
                 </div>
               </div>
@@ -322,8 +344,24 @@
               <div class="form-block" v-for="field in bloc.fields" :key="field.id">
                 <label>{{ field.label }}</label>
 
-                <!-- Toggle -->
-                <label v-if="field.type === 'toggle'" class="inline-toggle">
+                <!-- Favicon : image de l'onglet du navigateur -->
+                <div v-if="field.type === 'favicon'" class="favicon-editor">
+                  <select v-model="textesValues.favicon_choix" class="input-select">
+                    <option value="boutik">Logo de la P'tite Boutik (propre à la boutique)</option>
+                    <option value="brasouverts">Étoile Bras Ouverts (même icône que le site Bras Ouverts)</option>
+                    <option value="perso">Mon image</option>
+                  </select>
+                  <div v-if="textesValues.favicon_choix === 'perso'" class="favicon-perso">
+                    <input type="file" accept="image/*" @change="onFaviconFile" />
+                    <RecadrageImage v-if="faviconAcadrer" :fichier="faviconAcadrer" @valide="envoyerFavicon" @annule="faviconAcadrer = null" />
+                    <span v-if="faviconBusy">Envoi…</span>
+                    <span v-if="faviconErr" class="autosave-msg error">{{ faviconErr }}</span>
+                    <img v-if="textesValues.favicon_url" :src="textesValues.favicon_url" alt="Aperçu du favicon" width="48" height="48" style="border-radius:8px;border:1px solid #ddd;object-fit:contain" />
+                  </div>
+                  <small style="color:#777">Image carrée et en couleur conseillée (au moins 128 px). Le changement apparaît à la prochaine ouverture du site.</small>
+                </div>
+                
+                <label v-else-if="field.type === 'toggle'" class="inline-toggle">
                   <input type="checkbox" :checked="textesValues[field.id] !== false && textesValues[field.id] !== 'false'" @change="e => textesValues[field.id] = e.target.checked" />
                   <span class="toggle-track"><span class="toggle-thumb"></span></span>
                   <span class="toggle-text">{{ (textesValues[field.id] !== false && textesValues[field.id] !== 'false') ? 'Visible' : 'Masqué' }}</span>
@@ -331,8 +369,9 @@
 
                 <!-- Color picker -->
                 <div v-else-if="field.type === 'color'" class="color-input-row">
-                  <input type="color" v-model="textesValues[field.id]" class="input-color" />
-                  <input type="text" v-model="textesValues[field.id]" class="input-text" placeholder="#000000" style="width:110px;flex:none" />
+                  <input type="color" :value="textesValues[field.id] || (field.id === 'couleur_fond' ? '#f6efe3' : field.id === 'couleur_texte' ? '#1f2a3a' : field.id === 'couleur_bandeau' ? '#0f6e67' : '#000000')" @input="e => { textesValues[field.id] = e.target.value; onFieldEdited(field.id) }" class="input-color" />
+                  <input type="text" v-model="textesValues[field.id]" class="input-text" placeholder="#000000" style="width:110px;flex:none" @input="onFieldEdited(field.id)" />
+                  <button v-if="field.id.startsWith('couleur_') && textesValues[field.id]" type="button" class="btn-add-regle" @click="textesValues[field.id] = ''">Couleur d'origine</button>
                   <div class="color-palette">
                     <button
                       v-for="c in COLOR_PALETTE" :key="c"
@@ -350,6 +389,7 @@
                   v-else-if="field.type === 'number'"
                   type="number"
                   v-model.number="textesValues[field.id]"
+                  @input="onFieldEdited(field.id)"
                   class="input-text"
                   style="width:90px"
                   :placeholder="field.default"
@@ -388,23 +428,8 @@
 
                 <!-- Textarea (special-case WYSIWYG for mentions_content) -->
                 <div v-else-if="field.multiline">
-                  <div v-if="field.id === 'mentions_content'" class="mentions-editor-block">
-                    <div class="mentions-toolbar">
-                      <button type="button" @click.prevent="document.execCommand('bold')">B</button>
-                      <button type="button" @click.prevent="document.execCommand('italic')">I</button>
-                      <button type="button" @click.prevent="{ const url = prompt('URL'); if(url) document.execCommand('createLink', false, url) }">🔗</button>
-                      <button type="button" @click.prevent="document.execCommand('insertUnorderedList')">• Liste</button>
-                    </div>
-                    <div
-                      class="mentions-editor"
-                      contenteditable
-                      :inner-html="textesValues[field.id]"
-                      @input="e => textesValues[field.id] = e.target.innerHTML"
-                      v-html="textesValues[field.id] || field.default"
-                    ></div>
-                    <div class="mentions-help">Éditeur simple. Le HTML est sanitizé avant affichage public.</div>
-                  </div>
-                  <textarea v-else v-model="textesValues[field.id]" class="input-textarea" :placeholder="field.default" rows="3"></textarea>
+                  <EditeurTexte v-if="field.riche" v-model="textesValues[field.id]" :placeholder="field.default" />
+                  <textarea v-else v-model="textesValues[field.id]" class="input-textarea full" :placeholder="field.default" rows="3"></textarea>
                 </div>
 
                 <!-- Text par défaut -->
@@ -417,8 +442,12 @@
                 />
               </div>
               <div class="bloc-actions">
-                <button class="btn-save" @click="saveTextesForBloc(bloc)">💾 Enregistrer</button>
-                <span class="saved-msg" v-if="bloc.saved">✓ Enregistré</span>
+<span class="autosave-msg" :class="textesStatus">
+              <template v-if="textesStatus === 'pending' || textesStatus === 'saving'">Enregistrement…</template>
+              <template v-else-if="textesStatus === 'saved'">✓ Enregistré, le site est à jour</template>
+              <template v-else-if="textesStatus === 'error'">⚠️ Échec de l'enregistrement. <button class="btn-save" @click="textesAutoSave.flush()">Réessayer</button></template>
+              <template v-else>Les modifications sont enregistrées automatiquement.</template>
+            </span>
               </div>
             </div>
             <div class="bloc-body bloc-no-fields" v-else-if="bloc.open && (!bloc.fields || !bloc.fields.length)">
@@ -495,8 +524,12 @@
               </div>
 
               <div class="bloc-actions">
-                <button class="btn-save" @click="saveHoraires">💾 Enregistrer les horaires</button>
-                <span class="saved-msg" v-if="horairesSaved">✓ Enregistré</span>
+                <span class="autosave-msg" :class="horairesStatus">
+                  <template v-if="horairesStatus === 'pending' || horairesStatus === 'saving'">Enregistrement…</template>
+                  <template v-else-if="horairesStatus === 'saved'">✓ Enregistré, le site est à jour</template>
+                  <template v-else-if="horairesStatus === 'error'">⚠️ Échec de l'enregistrement. <button class="btn-save" @click="saveHoraires">Réessayer</button></template>
+                  <template v-else>Les modifications sont enregistrées automatiquement.</template>
+                </span>
               </div>
 
               <!-- Aperçu calendrier -->
@@ -528,19 +561,18 @@
                 <label>Produits proposés</label>
                 <div class="items-list">
                   <div class="items-row" v-for="(item, i) in textesValues.products_items" :key="i">
-                    <input type="text" v-model="item.emoji" class="input-text" style="width:50px;text-align:center" placeholder="👕" />
                     <input type="text" v-model="item.texte" class="input-text full" placeholder="Description du produit" />
                     <button class="btn-remove-regle" @click="textesValues.products_items.splice(i,1)" title="Supprimer">✕</button>
                   </div>
                 </div>
-                <button class="btn-add-regle" style="margin-top:8px" @click="textesValues.products_items.push({emoji:'👕', texte:''})">+ Ajouter un produit</button>
+                <button class="btn-add-regle" style="margin-top:8px" @click="textesValues.products_items.push({ texte: '' })">+ Ajouter un produit</button>
               </div>
 
               <!-- Marques -->
               <div class="form-block" style="margin-top:16px">
-                <label>Marques (une par ligne)</label>
+                <label>Marques (une par ligne : le site en fait une phrase)</label>
                 <textarea
-                  class="input-textarea"
+                  class="input-textarea full"
                   rows="4"
                   :value="textesValues.products_brands.join('\n')"
                   @input="e => textesValues.products_brands = e.target.value.split('\n').map(s => s.trim()).filter(Boolean)"
@@ -548,22 +580,13 @@
                 ></textarea>
               </div>
 
-              <!-- Tarifs -->
-              <div class="form-block" style="margin-top:16px">
-                <label>Tarifs</label>
-                <div class="items-list">
-                  <div class="items-row" v-for="(p, i) in textesValues.products_prices" :key="i">
-                    <input type="text" v-model="p.label" class="input-text" style="width:120px" placeholder="Hauts" />
-                    <input type="text" v-model="p.price" class="input-text" style="width:90px" placeholder="1,00 €" />
-                    <button class="btn-remove-regle" @click="textesValues.products_prices.splice(i,1)" title="Supprimer">✕</button>
-                  </div>
-                </div>
-                <button class="btn-add-regle" style="margin-top:8px" @click="textesValues.products_prices.push({label:'',price:''})">+ Ajouter un tarif</button>
-              </div>
-
               <div class="bloc-actions" style="margin-top:18px">
-                <button class="btn-save" @click="saveTextesForBloc(bloc)">💾 Enregistrer</button>
-                <span class="saved-msg" v-if="bloc.saved">✓ Enregistré</span>
+<span class="autosave-msg" :class="textesStatus">
+              <template v-if="textesStatus === 'pending' || textesStatus === 'saving'">Enregistrement…</template>
+              <template v-else-if="textesStatus === 'saved'">✓ Enregistré, le site est à jour</template>
+              <template v-else-if="textesStatus === 'error'">⚠️ Échec de l'enregistrement. <button class="btn-save" @click="textesAutoSave.flush()">Réessayer</button></template>
+              <template v-else>Les modifications sont enregistrées automatiquement.</template>
+            </span>
               </div>
             </div>
           </div>
@@ -585,6 +608,11 @@
               <button class="btn-delete" @click="deleteAdmin(a.id)" :disabled="a.email === user.email">✕</button>
             </div>
           </div>
+        
+          <h2 style="margin-top:32px">Sauvegarde</h2>
+          <p class="section-desc">Télécharge un fichier avec tout le contenu du site : horaires, textes, actualité, fermetures, ouvertures exceptionnelles, liste des photos et des admins. Les images elles-mêmes restent sur le serveur de photos. À faire de temps en temps, et avant tout gros changement. Gardez le fichier en lieu sûr.</p>
+          <button class="btn-save" @click="downloadBackup" :disabled="backupBusy">{{ backupBusy ? '⏳ Préparation…' : '💾 Télécharger une sauvegarde' }}</button>
+          <span class="error-msg" v-if="backupError">{{ backupError }}</span>
         </section>
 
       </main>
@@ -618,12 +646,12 @@
             <div class="drawer-row">
               <span class="drawer-label">Galerie</span>
               <div class="drawer-radio-group">
-                <label :class="['drawer-radio', drawerPhoto._raw.gallery === 'boutique' ? 'active' : '']">
-                  <input type="radio" :value="'boutique'" :checked="drawerPhoto._raw.gallery === 'boutique'" @change="changePhotoGallery(drawerPhoto._raw, 'boutique')" />
+                <label :class="['drawer-radio', drawerPhoto._gallery === 'boutique' ? 'active' : '']">
+                  <input type="radio" :value="'boutique'" :checked="drawerPhoto._gallery === 'boutique'" @change="changePhotoGallery(drawerPhoto._raw, 'boutique')" />
                   🏬 Boutique
                 </label>
-                <label :class="['drawer-radio', drawerPhoto._raw.gallery === 'articles' ? 'active' : '']">
-                  <input type="radio" :value="'articles'" :checked="drawerPhoto._raw.gallery === 'articles'" @change="changePhotoGallery(drawerPhoto._raw, 'articles')" />
+                <label :class="['drawer-radio', drawerPhoto._gallery === 'articles' ? 'active' : '']">
+                  <input type="radio" :value="'articles'" :checked="drawerPhoto._gallery === 'articles'" @change="changePhotoGallery(drawerPhoto._raw, 'articles')" />
                   👕 Articles
                 </label>
               </div>
@@ -702,9 +730,17 @@
 </template>
 
 <script setup>
+import { BASE } from '../chemin.js'
+import { allegerImage } from '../allegerImage.js'
+import { HERO_PRESETS, heroBackground } from '../composables/heroGradient.js'
 import { ref, onMounted, onUnmounted, watch, computed } from 'vue'
 import PhotoEraser from './PhotoEraser.vue'
+import EditeurTexte from './EditeurTexte.vue'
+import RecadrageImage from './RecadrageImage.vue'
+import AdminCalendar from './AdminCalendar.vue'
 import { removeBackground } from '@imgly/background-removal'
+import { effectiveGallery } from '../composables/photoGallery.js'
+import { useAutoSave } from '../composables/useAutoSave.js'
 
 // Détourage : IMG.LY background-removal (isnet, optimisé ORT-Web, CDN hébergé).
 // API simple : await imglyRemoveBackground(imageData, config) → Blob PNG.
@@ -742,15 +778,23 @@ async function clearBgModelCache() {
 }
 import { signInWithPopup, signInWithRedirect, signOut, onAuthStateChanged, getRedirectResult } from 'firebase/auth'
 import {
-  collection, doc, getDocs, getDoc, addDoc, deleteDoc, setDoc, onSnapshot, query, orderBy
+  collection, doc, getDocs, getDoc, addDoc, deleteDoc, setDoc, updateDoc, onSnapshot, query, orderBy
 } from 'firebase/firestore'
 const STORAGE_WORKER = 'https://petite-boutik-storage.belletonv.workers.dev'
 
+// Jeton de connexion de l'admin, exigé par le Worker pour toute écriture
+async function authHeaders() {
+  const u = auth.currentUser
+  return u ? { Authorization: `Bearer ${await u.getIdToken()}` } : {}
+}
+
 async function uploadToWorker(file) {
   const formData = new FormData()
-  const f = file instanceof File ? file : new File([file], 'image.png', { type: file.type || 'image/png' })
+  const brut = file instanceof File ? file : new File([file], 'image.png', { type: file.type || 'image/png' })
+  // Photo allégée avant l'envoi (≤ 2000 px, JPEG ou WebP) : la galerie charge bien plus vite
+  const f = await allegerImage(brut)
   formData.append('file', f)
-  const res = await fetch(`${STORAGE_WORKER}/upload`, { method: 'POST', body: formData })
+  const res = await fetch(`${STORAGE_WORKER}/upload`, { method: 'POST', body: formData, headers: await authHeaders() })
   if (!res.ok) throw new Error(`Upload failed: ${res.status}`)
   const data = await res.json()
   return data.url
@@ -759,11 +803,12 @@ async function uploadToWorker(file) {
 async function deleteFromWorker(url) {
   const key = url.split('/files/').pop()
   if (!key) return
-  await fetch(`${STORAGE_WORKER}/files/${key}`, { method: 'DELETE' }).catch(() => {})
+  await fetch(`${STORAGE_WORKER}/files/${key}`, { method: 'DELETE', headers: await authHeaders() }).catch(() => {})
 }
 
 import { auth, googleProvider, db } from '../firebase.js'
 import { ADMIN_EMAILS } from '../admins.js'
+import { buildOpeningDates, isoDate, extraMotif } from '../composables/openingDates.js'
 
 const user = ref(null)
 const isAdmin = ref(false)
@@ -774,10 +819,10 @@ const tab = ref('fermetures')
 
 // Preview iframe
 const showPreview = ref(false)
-const previewMode = ref('local')
+const previewMode = ref('deployed')
 const previewTs = ref(0)
 const previewSrc = computed(() => {
-  const base = previewMode.value === 'local' ? 'http://localhost:5173' : 'https://petite-boutik-solidaire.pages.dev'
+  const base = (previewMode.value === 'local' ? 'http://localhost:5173' : 'https://petite-boutik-solidaire.pages.dev') + BASE
   return base + '?t=' + previewTs.value
 })
 const refreshPreview = () => { previewTs.value = Date.now() }
@@ -828,7 +873,8 @@ const moveBlocDown = (i) => {
 
 // Présets dégradés
 const gradientPresets = [
-  { name: 'Teal → Coral (défaut)', start: '#1BA9A8', end: '#E95E5E' },
+  ...HERO_PRESETS,
+  { name: 'Teal → Coral (ancien défaut)', start: '#1BA9A8', end: '#E95E5E' },
   { name: 'Coral → Teal', start: '#E95E5E', end: '#1BA9A8' },
   { name: 'Teal → Beige', start: '#1BA9A8', end: '#F5E6D3' },
   { name: 'Coral → Beige', start: '#E95E5E', end: '#F5E6D3' },
@@ -837,18 +883,26 @@ const gradientPresets = [
   { name: 'Vert → Teal', start: '#059669', end: '#1BA9A8' },
   { name: 'Marron → Beige', start: '#8B6F47', end: '#F5E6D3' },
 ]
+const presetCss = (p) => p.css || `linear-gradient(${textesValues.value.hero_gradient_angle || 135}deg, ${p.start} 0%, ${p.end} 100%)`
 const applyGradientPreset = (p) => {
-  textesValues.value.hero_gradient_start = p.start
-  textesValues.value.hero_gradient_end = p.end
+  if (p.css) {
+    textesValues.value.hero_gradient_css = p.css
+  } else {
+    textesValues.value.hero_gradient_css = ''
+    textesValues.value.hero_gradient_start = p.start
+    textesValues.value.hero_gradient_end = p.end
+  }
+}
+// Une couleur ou un angle réglé à la main remplace le préset choisi
+const onFieldEdited = (fieldId) => {
+  if (fieldId.startsWith('hero_gradient_')) textesValues.value.hero_gradient_css = ''
 }
 
 // Fermetures
 const closures = ref([])
-const newClosure = ref({ date: '', label: '' })
 
 // Actualités
 const actu = ref({ titre: '', message: '', type: 'info', visible: false })
-const actuSaved = ref(false)
 
 // Blocs du site — structure style Wix
 const blocsState = ref({})  // { hero: { visible: true }, about: { visible: true }, ... }
@@ -911,14 +965,24 @@ const loadBlocs = () => {
   association_titre: '',
   dons_texte: '',
   dons_texte2: '',
+  dons_titre: '',
+  dons_acceptes: '',
+  dons_refuses: '',
   dons_visible: true,
   // Header
   header_titre: '',
   header_tagline: '',
+  favicon_choix: 'boutik',
+  favicon_url: '',
+  couleur_fond: '',
+  galerie_articles: false,
+  couleur_texte: '',
+  couleur_bandeau: '',
   // Hero dégradé
   hero_gradient_start: '#1BA9A8',
   hero_gradient_end: '#E95E5E',
   hero_gradient_angle: 135,
+  hero_gradient_css: '',
   // Hero boutons
   hero_btn1_label: 'Voir les horaires',
   hero_btn1_visible: true,
@@ -927,6 +991,7 @@ const loadBlocs = () => {
   // Contact
   contact_address: '',
   contact_titre: '',
+  contact_ecrire: '',
   contact_phone: '',
   contact_phone_raw: '',
   contact_map_url: '',
@@ -959,25 +1024,19 @@ const loadBlocs = () => {
 // Définition des blocs avec leurs champs éditables
 const siteBlocs = ref([
   {
-    id: 'header', icon: '🏷️', label: 'En-tête du site', open: false, saved: false,
-    desc: 'Nom de la boutique et sous-titre affiché en haut',
+    id: 'header', icon: '🏷️', label: 'En-tête, couleurs et mentions légales', open: false, saved: false,
+    desc: 'Nom de la boutique, couleurs du fond, des textes et du bandeau, mentions légales',
     fields: [
       { id: 'header_titre', label: 'Titre principal', multiline: false, default: 'La P\'tite Boutik Solidaire' },
       { id: 'header_tagline', label: 'Sous-titre', multiline: false, default: 'Association Bras Ouverts de Morlaix' },
-    ]
-  },
-  {
-    id: 'hero', icon: '🎨', label: "Bandeau d'accueil", open: false, saved: false,
-    desc: 'Grande accroche, dégradé de fond et boutons',
-    fields: [
-      { id: 'hero_tagline', label: 'Texte accroche', multiline: true, default: "" },
-      { id: 'hero_gradient_start', label: 'Couleur de début du dégradé', type: 'color', default: '#1BA9A8' },
-      { id: 'hero_gradient_end', label: 'Couleur de fin du dégradé', type: 'color', default: '#E95E5E' },
-      { id: 'hero_gradient_angle', label: 'Angle du dégradé (°)', type: 'number', default: 135 },
-      { id: 'hero_btn1_label', label: 'Bouton 1 — texte', type: 'text', default: 'Horaires' },
-      { id: 'hero_btn1_visible', label: 'Bouton 1 — visible', type: 'toggle', default: true },
-      { id: 'hero_btn2_label', label: 'Bouton 2 — texte', type: 'text', default: 'Nous contacter' },
-      { id: 'hero_btn2_visible', label: 'Bouton 2 — visible', type: 'toggle', default: true },
+      { id: 'favicon_choix', label: 'Favicon (petite icône de l’onglet du navigateur)', type: 'favicon', default: 'boutik' },
+      // Couleurs (thème clair ; vide = couleur d'origine)
+      { id: 'couleur_fond', label: 'Couleur du fond de la page', type: 'color', default: '' },
+      { id: 'couleur_texte', label: 'Couleur des textes', type: 'color', default: '' },
+      { id: 'couleur_bandeau', label: 'Couleur du bandeau défilant (par défaut : turquoise de « Solidaire » dans le titre)', type: 'color', default: '' },
+      // Mentions légales (lien discret en bas de page)
+      { id: 'mentions_title', label: 'Mentions légales — titre', multiline: false, default: '✅ Mentions légales – La P’tite Boutik Solidaire' },
+      { id: 'mentions_content', label: 'Mentions légales — contenu', multiline: true, riche: true, default: '' },
     ]
   },
   {
@@ -985,58 +1044,47 @@ const siteBlocs = ref([
     desc: 'Texte de présentation de la boutique',
     fields: [
       { id: 'about_titre', label: 'Titre de section', multiline: false, default: 'À propos' },
-      { id: 'about_texte', label: 'Texte À propos', multiline: true, default: "La P'tite Boutik Solidaire ouvre ses portes au 2, rue Jean-Monnet à Morlaix. Portée par l'Association Bras Ouverts de Morlaix, l'objectif de ce nouveau lieu est d'encourager le recyclage, de favoriser la convivialité à travers la mode enfantine responsable et d'aider les familles." }]
+      { id: 'about_texte', label: 'Texte À propos', multiline: true, riche: true, default: "La P'tite Boutik Solidaire ouvre ses portes au 2, rue Jean-Monnet à Morlaix. Portée par l'Association Bras Ouverts de Morlaix, l'objectif de ce nouveau lieu est d'encourager le recyclage, de favoriser la convivialité à travers la mode enfantine responsable et d'aider les familles." }]
   },
   {
     id: 'carousel', icon: '🖼️', label: 'Galerie photos', open: false, saved: false,
-    desc: 'Carrousel de photos (gérez les photos dans Galeries)',
-    fields: []
+    desc: 'Photos de la boutique en aperçu (gérez les photos dans Galeries)',
+    fields: [
+      { id: 'galerie_articles', label: "Afficher aussi les photos d'articles (vêtements seuls)", type: 'toggle', default: false },
+    ]
   },
   {
     id: 'collection', icon: '🏷️', label: 'Ce que nous proposons', open: false, saved: false,
-    desc: 'Titre, liste de produits, marques, tarifs',
+    desc: 'Titre, liste de ce que propose la boutique, marques',
     fields: [
       { id: 'products_titre', label: 'Titre de section', multiline: false, default: 'Ce que nous proposons' },
       { id: 'products_sous', label: 'Sous-titre', multiline: false, default: 'Vêtements de seconde main en excellent état :' },
-      { id: 'products_marques_titre', label: 'Titre marques', multiline: false, default: 'Des marques de qualité' },
-      { id: 'products_tarifs_titre', label: 'Titre tarifs', multiline: false, default: 'Exemples de tarifs' },
+      { id: 'products_marques_titre', label: 'Début de la phrase des marques', multiline: false, default: 'On y trouve de belles marques' },
       { id: 'products_bienvenue', label: 'Phrase de bienvenue', multiline: false, default: 'Soyez les bienvenu(e)s !' },
     ]
   },
-      {
-        id: 'association', icon: '🤝', label: 'Bloc Association', open: false, saved: false,
-        desc: 'Texte association Bras Ouverts + appel aux dons',
-        fields: [
-      { id: 'association_titre', label: 'Titre de section', multiline: false, default: "L'Association Bras Ouverts" },
-      { id: 'association_texte', label: 'Texte association', multiline: true, default: "L'Association Bras Ouverts de Morlaix est portée par des bénévoles engagées — mamans, amies et mamies — qui œuvrent chaque jour pour créer du lien social et soutenir les familles du territoire." },
-      { id: 'dons_texte', label: 'Texte appel aux dons (1er §)', multiline: true, default: "Nous acceptons avec gratitude vos dons de vêtements enfants (0-10 ans) en bon état, chaussures, matériel de puériculture et vêtements pour futures mamans." },
-        { id: 'dons_texte2', label: 'Texte appel aux dons (2e §)', multiline: true, default: "Apportez vos dons directement à la boutique aux horaires d'ouverture." },
-        { id: 'dons_visible', label: 'Section « Vous souhaitez donner ? » visible', type: 'toggle', default: true },
-        // Recognition list (Ils nous font confiance)
-        { id: 'recognition_items', label: 'Ils nous font confiance — éléments (JSON liste)', type: 'list', default: [] },
-        // Mentions légales gérées ici
-        { id: 'mentions_title', label: 'Mentions — Titre', multiline: false, default: '✅ Mentions légales – La P’tite Boutik Solidaire' },
-        { id: 'mentions_content', label: 'Mentions — Contenu HTML', multiline: true, default: '' },
-      ]
-      },
+  {
+    id: 'dons', icon: '🎁', label: 'Dons', open: false, saved: false,
+    desc: 'Comment donner à la boutique (rubrique « Dons », aussi dans le menu)',
+    fields: [
+      { id: 'dons_titre', label: 'Titre de section', multiline: false, default: 'Vous souhaitez donner ?' },
+      { id: 'dons_texte', label: 'Texte (1er paragraphe)', multiline: true, riche: true, default: "Nous acceptons avec gratitude vos dons de vêtements enfants (0-10 ans) en bon état, chaussures, matériel de puériculture et vêtements pour futures mamans." },
+      { id: 'dons_texte2', label: 'Texte (2e paragraphe)', multiline: true, riche: true, default: "Apportez vos dons directement à la boutique aux horaires d'ouverture." },
+      { id: 'dons_acceptes', label: 'Ce que nous acceptons', multiline: true, riche: true, default: 'Vêtements enfants (0-10 ans) en bon état, chaussures propres, matériel de puériculture propre et non endommagé, vêtements de maternité.' },
+      { id: 'dons_refuses', label: 'Ce que nous ne pouvons pas prendre', multiline: true, riche: true, default: "Vêtements très usés ou tachés, sièges auto anciens ou non contrôlés, articles cassés ou dangereux, produits d'hygiène entamés." },
+    ]
+  },
   {
     id: 'calendrier', icon: '📅', label: 'Calendrier', open: false, saved: false,
     desc: 'Prochaines dates d\'ouverture (gérez les fermetures dans Fermetures)',
     fields: [{ id: 'horaires_texte', label: 'Horaires (affiché dans Horaires)', multiline: false, default: '10h00 – 17h30 sans interruption' }]
   },
   {
-    id: 'engagement', icon: '💛', label: 'Bloc Engagement', open: false, saved: false,
-    desc: 'Citation et badges de valeurs',
-    fields: [
-      { id: 'engagement_titre', label: 'Titre de section', multiline: false, default: 'Notre engagement' },
-      { id: 'engagement_quote', label: 'Citation', multiline: true, default: 'Nous voulons que chaque visiteur se sente attendu et bienvenu. Ici, on recycle, on partage, on crée du lien.' },
-    ]
-  },
-  {
     id: 'contact', icon: '📍', label: 'Contact', open: false, saved: false,
-    desc: 'Adresse, téléphone, lien Google Maps',
+    desc: 'Adresse, téléphone, lien Google Maps, encart « Nous écrire »',
     fields: [
-      { id: 'contact_titre', label: 'Titre de section', multiline: false, default: 'Nous trouver' },
+      { id: 'contact_titre', label: 'Titre de section', multiline: false, default: 'Nous trouver et nous écrire' },
+      { id: 'contact_ecrire', label: 'Texte de l’encart « Nous écrire »', multiline: true, riche: true, default: 'Une question sur la boutique ou un don ? Laissez-nous un message.' },
       { id: 'contact_address', label: 'Adresse', multiline: false, default: '2 rue Jean-Monnet, 29600 Morlaix' },
       { id: 'contact_phone', label: 'Téléphone (affichage)', multiline: false, default: '06 20 70 54 96' },
       { id: 'contact_phone_raw', label: 'Téléphone (pour lien tel:)', multiline: false, default: '0620705496' },
@@ -1052,16 +1100,6 @@ const siteBlocs = ref([
       { id: 'social_facebook_handle', label: 'Nom affiché Facebook', multiline: false, default: 'La P\'tite Boutik Solidaire' },
       { id: 'social_instagram_url', label: 'URL Instagram', multiline: false, default: 'https://www.instagram.com/la_ptite_boutik_morlaix/' },
       { id: 'social_instagram_handle', label: 'Nom affiché Instagram', multiline: false, default: '@la_ptite_boutik_morlaix' },
-    ]
-  },
-  {
-    id: 'sticky', icon: '⬇️', label: 'Barre en bas', open: false, saved: false,
-    desc: 'Barre fixe tout en bas de l\'écran (téléphone, adresse, horaires)',
-    fields: [
-      { id: 'sticky_phone', label: 'Téléphone (affichage)', multiline: false, default: '06 20 70 54 96' },
-      { id: 'sticky_phone_raw', label: 'Téléphone (pour lien tel:)', multiline: false, default: '0620705496' },
-      { id: 'sticky_address', label: 'Adresse', multiline: false, default: '2 rue Jean-Monnet, Morlaix' },
-      { id: 'sticky_hours', label: 'Horaires', multiline: false, default: '1er/3e mer. & sam. 10h-17h30' },
     ]
   },
 ])
@@ -1082,6 +1120,7 @@ const DEFAULT_PRODUCTS_PRICES = [
 
 const loadTextes = () => {
   onSnapshot(doc(db, 'config', 'textes'), snap => {
+    if (textesAutoSave.isDirty()) return
     if (snap.exists()) {
       const data = snap.data()
       Object.keys(textesValues.value).forEach(k => {
@@ -1103,7 +1142,28 @@ const loadTextes = () => {
           { text: 'À la une dans la presse locale', icon: '📰', src: '/documents/PHOTO-2026-05-02-21-17-283.jpg' }
         ]
     }
+    textesAutoSave.markSaved()
   })
+}
+
+// Favicon personnalisé : envoyé comme les autres images, l'adresse est enregistrée dans config/textes.
+const faviconBusy = ref(false)
+const faviconErr = ref('')
+const faviconAcadrer = ref(null)
+const onFaviconFile = (e) => {
+  const f = e.target.files && e.target.files[0]
+  e.target.value = ''
+  faviconErr.value = ''
+  faviconAcadrer.value = f && /^image\/(png|jpeg|webp|avif)$/i.test(f.type) ? f : null
+  if (f && !faviconAcadrer.value) faviconErr.value = 'Format non pris en charge : utilisez une image PNG, JPEG ou WebP.'
+}
+// Image recadrée (carré 256 px) : envoyée comme les autres images, l'adresse est enregistrée dans config/textes.
+const envoyerFavicon = async (fichier) => {
+  faviconAcadrer.value = null
+  faviconBusy.value = true; faviconErr.value = ''
+  try { textesValues.value.favicon_url = await uploadToWorker(fichier) }
+  catch (err) { console.warn('upload favicon error', err); faviconErr.value = "L'image n'a pas pu être envoyée. Réessayez." }
+  finally { faviconBusy.value = false }
 }
 
 const onRecognitionFileChange = async (e, idx) => {
@@ -1157,15 +1217,15 @@ const sanitizeIconInput = (s) => {
   return String(s).replace(/<[^>]*>/g, '').slice(0, 8)
 }
 
-const saveTextesForBloc = async (bloc) => {
-  const data = {}
-  ;(bloc.fields || []).forEach(f => { data[f.id] = textesValues.value[f.id] })
-  const existingSnap = await getDoc(doc(db, 'config', 'textes'))
-  const existing = existingSnap.exists() ? existingSnap.data() : {}
-  await setDoc(doc(db, 'config', 'textes'), { ...existing, ...data })
-  bloc.saved = true
-  setTimeout(() => bloc.saved = false, 2000)
-}
+// Textes du site : enregistrement automatique, seuls les champs modifiés sont envoyés
+const textesAutoSave = useAutoSave(() => textesValues.value, (current, previous) => {
+  const changed = {}
+  for (const k of Object.keys(current)) {
+    if (JSON.stringify(current[k]) !== JSON.stringify(previous[k])) changed[k] = current[k]
+  }
+  return setDoc(doc(db, 'config', 'textes'), changed, { merge: true })
+})
+const textesStatus = textesAutoSave.status
 
 // Admins
 const adminList = ref([])
@@ -1241,7 +1301,7 @@ const suggestFor = async () => {
   try {
     const res = await fetch(`${WORKER_URL}/suggest`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(await authHeaders()) },
       body: JSON.stringify({ imageUrl: drawerPhoto.value._src }),
     })
     if (!res.ok) throw new Error(await res.text())
@@ -1290,6 +1350,55 @@ const onTagSave = async (photo) => {
   await setDoc(doc(db, 'photos', raw.id), { ...raw, tags })
 }
 
+// Allègement des photos déjà en ligne : télécharge chaque photo (et son original), la réduit comme à l'envoi,
+// renvoie la version allégée, met à jour la fiche puis supprime l'ancien fichier. Une photo déjà légère est
+// laissée telle quelle. Les fichiers sont traités un par un (environ trois demandes au Worker par photo, une seule fois).
+const allegement = ref({ enCours: false, message: '' })
+async function allegerUnFichier(url) {
+  if (!url || !url.startsWith(STORAGE_WORKER + '/files/')) return null
+  const res = await fetch(url, { signal: AbortSignal.timeout(60000) })
+  if (!res.ok) throw new Error(`lecture impossible (${res.status})`)
+  const blob = await res.blob()
+  const brut = new File([blob], url.split('/').pop(), { type: blob.type })
+  const leger = await allegerImage(brut)
+  if (leger === brut) return null
+  return { nouvelle: await uploadToWorker(leger), gain: brut.size - leger.size }
+}
+async function allegerPhotosExistantes() {
+  if (allegement.value.enCours) return
+  if (!confirm('Alléger toutes les photos déjà en ligne ? Cela peut prendre quelques minutes ; gardez cette page ouverte.')) return
+  allegement.value = { enCours: true, message: '' }
+  const liste = [...dynamicPhotos.value]
+  let faites = 0, allegees = 0, erreurs = 0, gain = 0
+  for (const photo of liste) {
+    try {
+      const maj = {}
+      const anciennes = []
+      const u = await allegerUnFichier(photo.url)
+      if (u) { maj.url = u.nouvelle; anciennes.push(photo.url); gain += u.gain }
+      if (photo.originalUrl && photo.originalUrl !== photo.url) {
+        const o = await allegerUnFichier(photo.originalUrl)
+        if (o) { maj.originalUrl = o.nouvelle; anciennes.push(photo.originalUrl); gain += o.gain }
+      }
+      if (Object.keys(maj).length) {
+        await updateDoc(doc(db, 'photos', photo.id), maj)
+        // Ancien fichier supprimé seulement une fois la fiche à jour : rien n'est jamais perdu
+        for (const a of anciennes) await deleteFromWorker(a)
+        allegees++
+      }
+    } catch (e) {
+      erreurs++
+      console.warn('[alléger]', photo.id, e?.message || e)
+    }
+    faites++
+    allegement.value.message = `${faites} / ${liste.length} photos vérifiées…`
+  }
+  allegement.value = {
+    enCours: false,
+    message: `Terminé : ${allegees} photo(s) allégée(s), ${Math.round(gain / 1024 / 1024)} Mo économisés` + (erreurs ? `, ${erreurs} erreur(s) (photos laissées telles quelles)` : '') + '.',
+  }
+}
+
 const mergedPhotos = computed(() =>
   dynamicPhotos.value.map(p => ({
     _key: p.id,
@@ -1299,16 +1408,31 @@ const mergedPhotos = computed(() =>
     _srcThumb: p.url,
     _displayAlt: p.alt,
     _active: p.active,
+    _gallery: effectiveGallery(p),
   }))
 )
 
 const adminGalleryFilter = ref('all')
+const galleryCounts = computed(() => ({
+  boutique: mergedPhotos.value.filter(p => p._gallery === 'boutique').length,
+  articles: mergedPhotos.value.filter(p => p._gallery === 'articles').length,
+}))
+// Photos détourées rangées dans Boutique : ce sont presque toujours des articles mal classés
+const suspectBoutique = computed(() =>
+  mergedPhotos.value.filter(p => p._gallery === 'boutique' && p._raw.removeBg === true)
+)
+const moveSuspectsToArticles = async () => {
+  const list = suspectBoutique.value
+  if (!list.length) return
+  if (!confirm(`Déplacer ${list.length} photo(s) détourée(s) de Boutique vers Articles ?`)) return
+  for (const p of list) await setDoc(doc(db, 'photos', p.id), { ...p._raw, gallery: 'articles' })
+}
 
 const mergedPhotosFiltered = computed(() => {
   const q = (adminSearch.value || '').trim().toLowerCase()
   const gf = adminGalleryFilter.value
   return mergedPhotos.value.filter(p => {
-    if (gf !== 'all' && p._raw.gallery !== gf) return false
+    if (gf !== 'all' && p._gallery !== gf) return false
     if (!q) return true
     if ((p._displayAlt || '').toLowerCase().includes(q)) return true
     const tags = p._raw.tags
@@ -1354,7 +1478,7 @@ const photosWithDecorFiltered = computed(() => {
 const fileInput = ref(null)
 const processingBgId = ref(null)
 const isDragging = ref(false)
-const upload = ref({ gallery: 'boutique', files: [], previews: [], alts: [], removeBg: [], uploading: false, done: false, error: '', progress: { pct: 0, label: '' } })
+const upload = ref({ gallery: '', files: [], previews: [], alts: [], removeBg: [], uploading: false, done: false, error: '', progress: { pct: 0, label: '' } })
 
 const MAX_FILE_SIZE_MB = 15
 
@@ -1390,7 +1514,7 @@ watch(() => upload.value.gallery, (gallery) => {
 
   const uploadPhoto = async () => {
     const files = upload.value.files
-    if (!files.length) return
+    if (!files.length || !upload.value.gallery) return
     upload.value.uploading = true
     upload.value.error = ''
     upload.value.progress = { pct: 0, label: 'Préparation...' }
@@ -1405,8 +1529,9 @@ watch(() => upload.value.gallery, (gallery) => {
     }
 
     const processOne = async (i) => {
-      const file = files[i]
-      const alt = upload.value.alts[i] || file.name.replace(/\.[^/.]+$/, '') || 'Photo'
+      // Allégée dès le départ : le détourage travaille aussi sur une image plus petite (bien plus rapide)
+      const file = await allegerImage(files[i])
+      const alt = upload.value.alts[i] || files[i].name.replace(/\.[^/.]+$/, '') || 'Photo'
       let toUpload = file
       let originalUrl = null
 
@@ -1455,6 +1580,7 @@ watch(() => upload.value.gallery, (gallery) => {
         setTimeout(() => { upload.value.done = false }, 4000)
       }
       upload.value.files = []
+      upload.value.gallery = ''  // obliger à choisir la galerie à chaque envoi
       upload.value.previews = []
       upload.value.alts = []
       upload.value.removeBg = []
@@ -1539,7 +1665,9 @@ const deleteDynamicPhoto = async (photo) => {
 }
 
 const deleteAllDynamicPhotos = async () => {
-  if (!confirm('⚠️ Supprimer TOUTES les photos ? Cette action est irréversible.')) return
+  const n = dynamicPhotos.value.length
+  const typed = prompt(`⚠️ Cela supprime définitivement les ${n} photos du site, sans retour possible.\n\nPour confirmer, tapez SUPPRIMER :`)
+  if ((typed || '').trim().toUpperCase() !== 'SUPPRIMER') return
   const snap = await getDocs(collection(db, 'photos'))
   const deletions = snap.docs.map(async d => {
     const data = d.data()
@@ -1588,13 +1716,17 @@ onAuthStateChanged(auth, async (u) => {
 })
 
 const checkAdmin = async (email) => {
-  // Vérifier dans Firestore d'abord, puis dans la liste locale
+  const e = (email || '').toLowerCase()
+  if (ADMIN_EMAILS.map(x => x.toLowerCase()).includes(e)) { isAdmin.value = true; return }
+  try {
+    // Nouveau format : document admins/<email>
+    if ((await getDoc(doc(db, 'admins', e))).exists()) { isAdmin.value = true; return }
+  } catch { /* règles qui refusent la lecture : on tente l'ancien format */ }
   try {
     const snap = await getDocs(collection(db, 'admins'))
-    const emails = snap.docs.map(d => d.data().email)
-    isAdmin.value = emails.includes(email) || ADMIN_EMAILS.includes(email)
+    isAdmin.value = snap.docs.some(d => (d.data().email || '').toLowerCase() === e)
   } catch {
-    isAdmin.value = ADMIN_EMAILS.includes(email)
+    isAdmin.value = false
   }
 }
 
@@ -1620,6 +1752,9 @@ function authErrorMessage(e) {
   const code = e?.code || ''
   if (code === 'auth/popup-blocked') {
     return 'Popup bloquée par votre navigateur. Autorisez les popups pour ce site dans les réglages.'
+  }
+  if (code === 'auth/unauthorized-domain') {
+    return `Cette adresse (${window.location.hostname}) n'est pas encore autorisée pour la connexion Google. Ouvrez l'admin depuis https://petite-boutik-solidaire.pages.dev/boutik/admin, ou ajoutez ce domaine dans Firebase (Authentication → Paramètres → Domaines autorisés).`
   }
   if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
     return 'Connexion annulée.'
@@ -1665,6 +1800,35 @@ const login = async () => {
 
 const logout = () => signOut(auth)
 
+// « Demander l'accès » : la demande part par le site Bras Ouverts (/api/demande-acces), qui vérifie
+// l'identité Google et prévient l'Association par e-mail. Personne n'est ajouté automatiquement.
+const demande = ref({ enCours: false, envoyee: false, message: '' })
+const URL_DEMANDE = /(^|\.)petite-boutik-solidaire\.pages\.dev$|^localhost$|^127\./.test(window.location.hostname)
+  ? 'https://bras-ouverts.pages.dev/api/demande-acces'
+  : '/api/demande-acces'
+const demanderAcces = async () => {
+  demande.value = { enCours: true, envoyee: false, message: '' }
+  try {
+    const jeton = await auth.currentUser.getIdToken()
+    const res = await fetch(URL_DEMANDE, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ espace: 'boutik', jeton }),
+    })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok || !data.ok) throw new Error(data.error || '')
+    demande.value = { enCours: false, envoyee: true, message: "Demande envoyée à l'Association. Vous aurez accès dès qu'un admin vous aura ajouté : reconnectez-vous alors." }
+  } catch (e) {
+    demande.value = { enCours: false, envoyee: false, message: e?.message || "La demande n'a pas pu partir. Réessayez plus tard, ou contactez l'Association." }
+  }
+}
+
+// Lien reçu par e-mail (…/admin?ajouter=adresse) : ouvre l'onglet Admins avec l'adresse préremplie.
+const aAjouter = new URLSearchParams(window.location.search).get('ajouter') || ''
+watch(isAdmin, (oui) => {
+  if (oui && aAjouter) { tab.value = 'admins'; newAdminEmail.value = aAjouter.trim().toLowerCase() }
+}, { immediate: true })
+
 const switchAccount = async () => {
   await signOut(auth)
   loading.value = true
@@ -1684,30 +1848,21 @@ const loadClosures = () => {
   })
 }
 
-const addClosure = async () => {
-  if (!newClosure.value.date) return
-  await addDoc(collection(db, 'fermetures'), {
-    date: newClosure.value.date,
-    label: newClosure.value.label || 'Fermeture exceptionnelle'
+// Ouvertures exceptionnelles (ajout / modification depuis AdminCalendar.vue)
+const extras = ref([])
+const closuresUpcoming = computed(() => closures.value.filter(c => c.date >= isoDate(new Date())))
+const extrasUpcoming = computed(() => extras.value.filter(e => e.date >= isoDate(new Date())))
+const loadExtras = () => {
+  onSnapshot(query(collection(db, 'ouvertures_exceptionnelles'), orderBy('date')), snap => {
+    extras.value = snap.docs.map(d => ({ id: d.id, ...d.data() }))
   })
-  newClosure.value = { date: '', label: '' }
+}
+const deleteExtra = async (id) => {
+  await deleteDoc(doc(db, 'ouvertures_exceptionnelles', id))
 }
 
 const deleteClosure = async (id) => {
   await deleteDoc(doc(db, 'fermetures', id))
-}
-
-const onPreviewDateClick = (date) => {
-  if (date.closed) {
-    const closure = closures.value.find(c => c.date === date.iso)
-    if (closure && confirm(`Annuler la fermeture du ${date.label} ?`)) {
-      deleteClosure(closure.id)
-    }
-  } else {
-    newClosure.value.date = date.iso
-    newClosure.value.label = 'Fermeture exceptionnelle'
-    document.querySelector('.input-date')?.focus()
-  }
 }
 
 // Édition inline du motif de fermeture
@@ -1727,89 +1882,85 @@ const formatDate = (iso) => {
   return new Date(y, m - 1, d).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 }
 
-// Calcul aperçu calendrier (même logique que Calendar.vue)
-// -- APERÇU CALENDRIER (admin) --------------------------------------------
-function nthWeekdayOfMonth(year, month, weekday, n) {
-  const first = new Date(year, month, 1)
-  const diff = (weekday - first.getDay() + 7) % 7
-  const day = 1 + diff + (n - 1) * 7
-  return new Date(year, month, day)
-}
-
-function getOpeningDatesFromRegles(regles, monthsAhead = 3) {
-  const dates = []
-  const today = new Date(); today.setHours(0,0,0,0)
-  const end = new Date(today); end.setMonth(end.getMonth() + monthsAhead)
-  const cursor = new Date(today.getFullYear(), today.getMonth(), 1)
-  while (cursor <= end) {
-    for (const regle of regles) {
-      const jourNum = typeof regle.jour === 'number' ? regle.jour : parseInt(regle.jour)
-      for (const occ of (regle.semaines || [1, 3])) {
-        const date = nthWeekdayOfMonth(cursor.getFullYear(), cursor.getMonth(), jourNum, occ)
-        if (date >= today && date <= end) dates.push({ date, label_jour: regle.label || 'ouverture', color: regle.color || '#1BA9A8' })
-      }
-    }
-    cursor.setMonth(cursor.getMonth() + 1)
-  }
-  return dates.sort((a, b) => a.date - b.date)
-}
-
-const calPreview = computed(() => {
-  return getOpeningDatesFromRegles(horairesRegles.value).slice(0, 8).map(item => {
-    const { date, label_jour, color } = item
-    const iso = `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`
-    return {
-      iso,
-      label_jour,
-      color,
-      day: date.toLocaleDateString('fr-FR', { weekday: 'long' }),
-      label: date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }),
-    }
-  })
-})
-
-const previewDates = computed(() => {
-  const closedMap = {}
-  closures.value.forEach(c => { closedMap[c.date] = c.label || 'Fermeture exceptionnelle' })
-  return getOpeningDatesFromRegles(horairesRegles.value, 3).slice(0, 10).map(({ date, label_jour }) => {
-    const iso = `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`
-    return {
-      iso,
-      closed: !!closedMap[iso],
-      closureLabel: closedMap[iso] || '',
-      weekday: label_jour,
-      day: date.toLocaleDateString('fr-FR', { weekday: 'long' }),
-      label: date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }),
-    }
-  })
-})
+// Aperçu calendrier : même calcul que le site (openingDates.js)
+const calPreview = computed(() =>
+  buildOpeningDates({ regles: horairesRegles.value, extras: extras.value }).slice(0, 8).map(item => ({
+    ...item,
+    day: item.date.toLocaleDateString('fr-FR', { weekday: 'long' }),
+    label: item.date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }),
+  }))
+)
 
 // Actualités
 const loadActu = () => {
   onSnapshot(doc(db, 'config', 'actualite'), snap => {
+    if (actuAutoSave.isDirty()) return
     if (snap.exists()) Object.assign(actu.value, snap.data())
+    actuAutoSave.markSaved()
   })
 }
 
-const saveActu = async () => {
-  await setDoc(doc(db, 'config', 'actualite'), { ...actu.value })
-  actuSaved.value = true
-  setTimeout(() => actuSaved.value = false, 2000)
-}
+// Actualités : enregistrement automatique
+const actuAutoSave = useAutoSave(() => actu.value, (data) => setDoc(doc(db, 'config', 'actualite'), data))
+const actuStatus = actuAutoSave.status
 
 // Textes — remplacé par loadTextes défini dans la section blocs ci-dessus
+
+
+// Sauvegarde : export JSON de toutes les collections du site
+const backupBusy = ref(false)
+const backupError = ref('')
+const BACKUP_COLLECTIONS = ['config', 'fermetures', 'ouvertures_exceptionnelles', 'photos', 'admins']
+const downloadBackup = async () => {
+  backupBusy.value = true
+  backupError.value = ''
+  try {
+    const data = { site: 'petite-boutik-solidaire', exportedAt: new Date().toISOString(), collections: {} }
+    for (const name of BACKUP_COLLECTIONS) {
+      const snap = await getDocs(collection(db, name))
+      data.collections[name] = Object.fromEntries(snap.docs.map(d => [d.id, d.data()]))
+    }
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = `sauvegarde-petite-boutik-${isoDate(new Date())}.json`
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  } catch (e) {
+    console.error(e)
+    backupError.value = 'La sauvegarde a échoué : ' + e.message
+  } finally {
+    backupBusy.value = false
+  }
+}
 
 // Admins
 const loadAdmins = () => {
   onSnapshot(collection(db, 'admins'), snap => {
     adminList.value = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+    migrateAdmins()
   })
 }
 
+// Chaque admin = un document dont l'identifiant est son adresse (en minuscules) :
+// les règles Firestore et le Worker vérifient l'accès avec exists(admins/<email>).
 const addAdmin = async () => {
-  if (!newAdminEmail.value) return
-  await addDoc(collection(db, 'admins'), { email: newAdminEmail.value })
+  const email = (newAdminEmail.value || '').trim().toLowerCase()
+  if (!email || !email.includes('@')) return
+  await setDoc(doc(db, 'admins', email), { email })
   newAdminEmail.value = ''
+}
+
+// Anciennes fiches admin (identifiant aléatoire) : recopiées sous l'adresse, puis retirées
+const migrateAdmins = async () => {
+  for (const a of adminList.value) {
+    const email = (a.email || '').trim().toLowerCase()
+    if (!email || a.id === email) continue
+    try {
+      await setDoc(doc(db, 'admins', email), { email })
+      await deleteDoc(doc(db, 'admins', a.id))
+    } catch (e) { console.warn('Migration admin impossible', e) }
+  }
 }
 
 const deleteAdmin = async (id) => {
@@ -1832,6 +1983,7 @@ const COLOR_PALETTE = [
 
 const applyColor = (fieldId, color) => {
   textesValues.value[fieldId] = color
+  onFieldEdited(fieldId)
 }
  const applyRegleColor = (regle, color) => {
    regle.color = color
@@ -1868,12 +2020,15 @@ const SEMAINES_OPTIONS = [
 const loadHoraires = () => {
   onSnapshot(doc(db, 'config', 'horaires'), snap => {
     if (!snap.exists()) return
+    // Saisie en cours non enregistrée : ne pas l'écraser
+    if (horairesLastSaved !== null && horairesJson() !== horairesLastSaved) return
     const d = snap.data()
     if (d.regles && d.regles.length) horairesRegles.value = d.regles
     if (d.plage)      horairesPlageTxt.value = d.plage
     if (d.benevoles)  horairesBenevoles.value = d.benevoles
     if (d.titre_calendrier) horairesTitreCalendrier.value = d.titre_calendrier
     if (d.horaires_titre)   horairesTitreSection.value   = d.horaires_titre
+    horairesLastSaved = horairesJson()
   }, () => {})
 }
 
@@ -1901,20 +2056,50 @@ const updateRegleJour = (regle, jourNum) => {
   regle.color = colorMap[regle.jour] || '#1BA9A8'
 }
 
+const horairesPayload = () => ({
+  regles: horairesRegles.value,
+  plage: horairesPlageTxt.value,
+  benevoles: horairesBenevoles.value,
+  titre_calendrier: horairesTitreCalendrier.value,
+  horaires_titre: horairesTitreSection.value,
+})
+const horairesJson = () => JSON.stringify(horairesPayload())
+let horairesLastSaved = null   // null tant que les horaires ne sont pas chargés
+let horairesTimer = null
+const horairesStatus = ref('')  // '', 'pending', 'saving', 'saved', 'error'
+
 const saveHoraires = async () => {
-  await setDoc(doc(db, 'config', 'horaires'), {
-    regles: horairesRegles.value,
-    plage: horairesPlageTxt.value,
-    benevoles: horairesBenevoles.value,
-    titre_calendrier: horairesTitreCalendrier.value,
-    horaires_titre: horairesTitreSection.value,
-  })
-  horairesSaved.value = true
-  setTimeout(() => horairesSaved.value = false, 2000)
+  clearTimeout(horairesTimer)
+  const json = horairesJson()
+  horairesStatus.value = 'saving'
+  try {
+    await setDoc(doc(db, 'config', 'horaires'), JSON.parse(json))
+    horairesLastSaved = json
+    horairesStatus.value = 'saved'
+    horairesSaved.value = true
+    setTimeout(() => { horairesSaved.value = false; if (horairesStatus.value === 'saved') horairesStatus.value = '' }, 2500)
+  } catch (e) {
+    console.error(e)
+    horairesStatus.value = 'error'
+  }
 }
+
+// Enregistrement automatique : chaque modification des horaires est envoyée au site
+// 1 seconde après la dernière frappe, sans bouton à cliquer.
+watch(
+  [horairesRegles, horairesPlageTxt, horairesBenevoles, horairesTitreCalendrier, horairesTitreSection],
+  () => {
+    if (horairesLastSaved === null || horairesJson() === horairesLastSaved) return
+    horairesStatus.value = 'pending'
+    clearTimeout(horairesTimer)
+    horairesTimer = setTimeout(saveHoraires, 1000)
+  },
+  { deep: true }
+)
 
 const loadData = () => {
   loadClosures()
+  loadExtras()
   loadActu()
   loadTextes()
   loadAdmins()
@@ -1987,14 +2172,13 @@ const loadData = () => {
   transition: all 0.2s;
 }
 .btn-denied-logout:hover { background: #fff0f0; }
+.btn-demande { width: 100%; margin: 6px 0 12px; padding: 12px; border: 0; border-radius: 999px; background: #0f6e67; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.btn-demande:disabled { opacity: 0.7; cursor: progress; }
+.demande-msg { margin: 0 0 12px; font-size: 0.92rem; color: #a94631; }
+.demande-msg.ok { color: #0f6e67; font-weight: 700; }
 .btn-google:hover { border-color: #1BA9A8; background: #f0fafa; }
 .btn-google img { width: 20px; height: 20px; }
 /* Mentions editor styles */
-.mentions-editor-block { border: 1px solid #e6e6e6; border-radius: 8px; padding: 8px }
-.mentions-toolbar { display:flex; gap:8px; margin-bottom:8px }
-.mentions-toolbar button { padding:6px 8px; border-radius:6px; border:1px solid #ddd; background:white; cursor:pointer }
-.mentions-editor { min-height:120px; padding:8px; border-radius:6px; background:white; outline:none }
-.mentions-help { font-size:0.85em; color:#666; margin-top:6px }
 
 /* recognition admin */
 .recognition-admin-item { border:1px solid #eee; padding:10px; border-radius:8px; margin-bottom:10px }
@@ -2082,7 +2266,7 @@ const loadData = () => {
 .admin-nav button:hover { background: #f5f5f5; }
 
 .admin-main {
-  max-width: 700px;
+  max-width: 1100px; /* les champs prennent toute la largeur disponible */
   margin: 0 auto;
   padding: 30px 20px;
   width: 100%;
@@ -2092,6 +2276,12 @@ const loadData = () => {
 .section-desc { color: #888; font-size: 0.88em; margin-bottom: 20px; }
 
 /* FORMULAIRES */
+.autosave-msg { font-size: 0.9em; color: #777; }
+.autosave-msg.saved { color: var(--primary-teal); font-weight: 700; }
+.autosave-msg.error { color: var(--primary-coral); }
+.dates-details { margin-top: 24px; }
+.dates-details summary { cursor: pointer; font-weight: 700; color: var(--primary-teal); padding: 8px 0; }
+.dates-details h3 { margin: 16px 0 8px; font-size: 1em; }
 .form-row { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
 .form-block { display: flex; flex-direction: column; gap: 8px; margin-bottom: 24px; }
 .form-block label { font-weight: 600; font-size: 0.9em; color: #444; }
@@ -2138,6 +2328,7 @@ const loadData = () => {
 .input-text { flex: 1; min-width: 180px; }
 .input-text.full { width: 100%; }
 .input-textarea { resize: vertical; }
+.input-textarea.full { width: 100%; }
 
 .checkbox-label { display: flex; align-items: center; gap: 8px; font-weight: normal !important; cursor: pointer; }
 
@@ -2939,6 +3130,7 @@ const loadData = () => {
   cursor: pointer;
   transition: transform 0.15s, box-shadow 0.15s;
 }
+.preset-swatch.active { outline: 3px solid #333; outline-offset: 2px; }
 .preset-swatch:hover {
   transform: scale(1.15);
   box-shadow: 0 3px 10px rgba(0,0,0,0.2);
@@ -3523,4 +3715,12 @@ const loadData = () => {
   transition: all 0.15s;
 }
 .btn-delete-photo:hover { background: #e53e3e; color: #fff; }
+
+/* Galerie : choix Boutique / Articles */
+.gallery-choice { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.gallery-choice-card { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; padding: 14px; border: 2px solid #dde5e5; border-radius: 12px; background: #fff; font: inherit; cursor: pointer; }
+.gallery-choice-card span:last-child { font-size: 0.85em; color: #666; }
+.gallery-choice-card .gc-icon { font-size: 1.6em; }
+.gallery-choice-card.active { border-color: var(--primary-teal); background: #eef9f9; box-shadow: 0 0 0 2px var(--primary-teal) inset; }
+.gallery-warning { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; margin-bottom: 12px; border-radius: 10px; background: #fff6e5; border: 1px solid #f2c66d; }
 </style>

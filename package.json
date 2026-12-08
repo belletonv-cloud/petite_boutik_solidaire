@@ -7,6 +7,7 @@
     "check:assets": "node scripts/check-assets-size.js",
     "prebuild": "npm run check:assets",
     "build": "vite build",
+    "postbuild": "node scripts/racine.js && node scripts/check-dist-size.js && node scripts/check-images.js && node scripts/check-chunks.js",
     "preview": "vite preview",
     "deploy": "wrangler deploy --compatibility-date 2024-12-19",
     "test": "playwright test",
