@@ -37,10 +37,10 @@ const DEFAULT_REGLES = [
 
 const titre    = ref("Horaires d'ouverture")
 const regles   = ref(DEFAULT_REGLES)
-const plage    = ref('10h00 – 17h30 sans interruption')
+const plage    = ref('10h00 – 18h00 sans interruption')
 const benevoles = ref('Accueil par une équipe de bénévoles (mamans, amies et mamies)')
 
-// « 10h00 – 17h30 sans interruption » → heure en gros, précision en dessous
+// « 10h00 – 18h00 sans interruption » → heure en gros, précision en dessous
 const plageParts = computed(() => {
   const m = /^(.*\d)\s+(\D.*)$/.exec((plage.value || '').trim())
   return m ? { main: m[1], sub: m[2] } : { main: plage.value, sub: '' }

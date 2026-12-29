@@ -516,7 +516,7 @@
 
               <div class="form-block" style="margin-top:18px">
                 <label>Plage horaire</label>
-                <input type="text" v-model="horairesPlageTxt" class="input-text full" placeholder="10h00 – 17h30 sans interruption" />
+                <input type="text" v-model="horairesPlageTxt" class="input-text full" placeholder="10h00 – 18h00 sans interruption" />
               </div>
               <div class="form-block">
                 <label>Texte accueil bénévoles</label>
@@ -1018,7 +1018,7 @@ const loadBlocs = () => {
   sticky_phone: '06 20 70 54 96',
   sticky_phone_raw: '0620705496',
   sticky_address: '2 rue Jean-Monnet, Morlaix',
-  sticky_hours: '1er/3e mer. & sam. 10h-17h30',
+  sticky_hours: '1er/3e mer. & sam. 10h-18h',
 })
 
 // Définition des blocs avec leurs champs éditables
@@ -1077,7 +1077,7 @@ const siteBlocs = ref([
   {
     id: 'calendrier', icon: '📅', label: 'Calendrier', open: false, saved: false,
     desc: 'Prochaines dates d\'ouverture (gérez les fermetures dans Fermetures)',
-    fields: [{ id: 'horaires_texte', label: 'Horaires (affiché dans Horaires)', multiline: false, default: '10h00 – 17h30 sans interruption' }]
+    fields: [{ id: 'horaires_texte', label: 'Horaires (affiché dans Horaires)', multiline: false, default: '10h00 – 18h00 sans interruption' }]
   },
   {
     id: 'contact', icon: '📍', label: 'Contact', open: false, saved: false,
@@ -1994,7 +1994,7 @@ const DEFAULT_REGLES = [
   { jour: 6, semaines: [1, 3], label: 'samedi',   texte_jours: 'Les 1ers et 3èmes samedis du mois',  color: '#E95E5E', emoji: '📅' },
 ]
 const horairesRegles   = ref(JSON.parse(JSON.stringify(DEFAULT_REGLES)))
-const horairesPlageTxt = ref('10h00 – 17h30 sans interruption')
+const horairesPlageTxt = ref('10h00 – 18h00 sans interruption')
   const horairesBenevoles = ref('')
 const horairesTitreCalendrier = ref("Calendrier d'ouverture")
 const horairesTitreSection    = ref("Horaires d'ouverture")
