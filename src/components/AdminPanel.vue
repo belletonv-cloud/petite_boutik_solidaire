@@ -2019,7 +2019,8 @@ const SEMAINES_OPTIONS = [
 
 const loadHoraires = () => {
   onSnapshot(doc(db, 'config', 'horaires'), snap => {
-    if (!snap.exists()) return
+    // Aucun réglage enregistré : les valeurs affichées servent de base, sinon rien ne s'enregistrerait jamais
+    if (!snap.exists()) { horairesLastSaved ??= horairesJson(); return }
     // Saisie en cours non enregistrée : ne pas l'écraser
     if (horairesLastSaved !== null && horairesJson() !== horairesLastSaved) return
     const d = snap.data()
