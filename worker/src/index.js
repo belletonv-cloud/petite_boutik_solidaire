@@ -1,5 +1,8 @@
 const ALLOWED_ORIGINS = [
   'https://petite-boutik-solidaire.pages.dev',
+  // La boutique est aussi servie sous le domaine de l'association (/boutik/)
+  'https://www.brasouverts.bzh',
+  'https://brasouverts.bzh',
   'http://localhost:5173',
   'http://localhost:4173',
 ]
