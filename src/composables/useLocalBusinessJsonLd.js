@@ -5,7 +5,7 @@ import { watch } from 'vue'
 // fermetures exceptionnelles (00:00–00:00 = fermé, convention schema.org).
 // Les règles « 1er et 3e mercredi » ne s'expriment pas en schema.org, d'où des dates précises.
 
-// « 10h00 – 17h30 » → ['10:00', '17:30'] ; null si illisible
+// « 10h00 – 18h00 » → ['10:00', '18:00'] ; null si illisible
 export function parsePlage(txt) {
   const m = [...String(txt || '').matchAll(/(\d{1,2})\s*[h:]\s*(\d{2})?/gi)]
   if (m.length < 2) return null
@@ -14,7 +14,7 @@ export function parsePlage(txt) {
 }
 
 export function openingSpecs(dates, plage) {
-  const def = parsePlage(plage) || ['10:00', '17:30']
+  const def = parsePlage(plage) || ['10:00', '18:00']
   return dates.slice(0, 12).map(d => {
     if (d.closed) return { '@type': 'OpeningHoursSpecification', validFrom: d.iso, validThrough: d.iso, opens: '00:00', closes: '00:00' }
     const [opens, closes] = parsePlage(d.horaires) || def

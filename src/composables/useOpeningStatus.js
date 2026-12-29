@@ -9,7 +9,7 @@ export function useOpeningStatus() {
   const regles = ref(DEFAULT_REGLES)
   const closures = ref([])
   const extras = ref([])
-  const plage = ref('10h00 – 17h30')
+  const plage = ref('10h00 – 18h00')
   const titre = ref("Calendrier d'ouverture")
   const unsubs = []
 
